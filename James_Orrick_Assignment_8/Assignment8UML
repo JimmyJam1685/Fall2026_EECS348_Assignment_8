@@ -1,0 +1,91 @@
+@startuml
+title EECS 348 Assignment 8 - UML Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam monochrome true
+skinparam shadowing false
+
+' ============================================================================
+' Core Application Class
+' ============================================================================
+class MySQLFacade {
+  - host_ : std::string
+  - username_ : std::string
+  - password_ : std::string
+  - schema_ : std::string
+  - connection_ : std::unique_ptr<sql::Connection>
+  - ensureConnected() : void
+  - {static} printBorder(widths : const std::vector<std::size_t>&) : void
+  - {static} printRow(row : const std::vector<std::string>&, widths : const std::vector<std::size_t>&) : void
+  - {static} printResultSet(results : sql::ResultSet&) : void
+  + MySQLFacade(host : const std::string&, username : const std::string&, password : const std::string&, schema : const std::string&)
+  + sqlCommand(command : std::string) : void
+}
+
+' ============================================================================
+' Client / Procedural Module (Free Functions in Assignment7.cpp)
+' ============================================================================
+class "Assignment7 (Client / Free Functions)" as ClientModule <<utility>> {
+  + {static} main() : int
+  + {static} prompt(message : const std::string&) : std::string
+  + {static} createAndPopulateTables(facade : MySQLFacade&) : void
+  + {static} runAssignment7Queries(facade : MySQLFacade&, newZip : const std::string&) : void
+  + {static} loadTableFromCSV(facade : MySQLFacade&, filename : const std::string&, tableName : const std::string&, expectedColumns : const std::vector<std::string>&, isNumericColumn : const std::vector<bool>&) : void
+  + {static} parseCSVLine(line : const std::string&) : std::vector<std::string>
+  + {static} formatSQLValue(rawVal : const std::string&, isNumeric : bool) : std::string
+  + {static} escapeSQL(val : const std::string&) : std::string
+  + {static} trim(str : const std::string&) : std::string
+  + {static} equalsIgnoreCase(a : const std::string&, b : const std::string&) : bool
+  + {static} printHeading(number : int, description : const std::string&) : void
+}
+
+' ============================================================================
+' External MySQL Connector/C++ Subsystem (Hidden behind the Facade)
+' ============================================================================
+package "MySQL Connector/C++ (sql / sql::mysql)" {
+  class MySQL_Driver {
+    + {static} get_mysql_driver_instance() : MySQL_Driver*
+    + connect(host : std::string, user : std::string, pass : std::string) : Connection*
+  }
+
+  interface Connection {
+    + setSchema(schema : std::string) : void
+    + createStatement() : Statement*
+    + isClosed() : bool
+  }
+
+  interface Statement {
+    + execute(sql : std::string) : bool
+    + getResultSet() : ResultSet*
+  }
+
+  interface ResultSet {
+    + getMetaData() : ResultSetMetaData*
+    + next() : bool
+    + isNull(columnIndex : unsigned int) : bool
+    + getString(columnIndex : unsigned int) : SQLString
+  }
+
+  interface ResultSetMetaData {
+    + getColumnCount() : unsigned int
+    + getColumnLabel(columnIndex : unsigned int) : SQLString
+  }
+}
+
+' ============================================================================
+' Relationships
+' ============================================================================
+ClientModule ..> MySQLFacade : uses >
+
+MySQLFacade *-- "1" Connection : owns (unique_ptr) >
+MySQLFacade ..> MySQL_Driver : obtains connection >
+MySQLFacade ..> Statement : creates & executes >
+MySQLFacade ..> ResultSet : reads >
+MySQLFacade ..> ResultSetMetaData : inspects >
+
+MySQL_Driver ..> Connection : instantiates >
+Connection ..> Statement : creates >
+Statement ..> ResultSet : produces >
+ResultSet ..> ResultSetMetaData : provides >
+
+@enduml
